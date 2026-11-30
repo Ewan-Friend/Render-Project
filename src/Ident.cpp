@@ -88,7 +88,7 @@ void Ident::step(Camera &camera, RaytraceRenderer &rt) {
     // Raytraced ball bounce, with a slow orbit
     else if (frame < FLIP) {
         if (frame == BALL) {
-//             currentRenderer = &raytraceRenderer;
+            currentRenderer = &raytraceRenderer;
             rt.isReflectionOn = true;
             rt.isMetalOn = true;
             rt.isGlassOn = true;
