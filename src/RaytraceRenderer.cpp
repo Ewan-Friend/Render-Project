@@ -265,7 +265,7 @@ glm::vec3 RaytraceRenderer::getReflectColour(
         glm::vec3 origin = point + normal * 0.001f;
         total += rayTrace(origin, currentReflection, seed, bouncesLeft - 1, index);
     }
-    return total / (float)samples;
+    return (total / (float)samples) * albedo;
 }
 
 glm::vec3 RaytraceRenderer::refract(glm::vec3 view, glm::vec3 normal, bool &didrefract){
@@ -544,7 +544,9 @@ glm::vec3 RaytraceRenderer::rayTrace(glm::vec3 origin, glm::vec3 direction, uint
         glm::vec3 point = intersection.intersectionPoint;
         ModelTriangle tri = intersection.intersectedTriangle;
         int triIndex = intersection.triangleIndex;
-        glm::vec3 tint = glm::vec3(tri.colour.red, tri.colour.green, tri.colour.blue) / 255.0f;
+        glm::vec3 tint = (useMetalTint)
+            ? metalTint
+            : glm::vec3(tri.colour.red, tri.colour.green, tri.colour.blue) / 255.0f;
         ShadingMethod method = (!shadings[triIndex]) ? ShadingMethod::Flat : shading;
 
         glm::vec3 normal;

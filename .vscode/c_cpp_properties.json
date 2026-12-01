@@ -1,0 +1,19 @@
+{
+  "configurations": [
+    {
+      "name": "Linux",
+      "includePath": [
+        "${workspaceFolder}/src",
+        "${workspaceFolder}/libs/sdw",
+        "${workspaceFolder}/libs/glm-0.9.7.2",
+        "/usr/include/SDL2"
+      ],
+      "defines": [],
+      "compilerPath": "/usr/bin/c++",
+      "cStandard": "c11",
+      "cppStandard": "c++11",
+      "intelliSenseMode": "linux-gcc-x64"
+    }
+  ],
+  "version": 4
+}

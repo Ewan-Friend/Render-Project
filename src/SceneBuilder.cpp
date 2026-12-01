@@ -111,6 +111,17 @@ ModelData SceneBuilder::mirrorBall() {
 }
 
 /// SCENE DESCRIPTION
+/// Ball wit the metal on it
+ModelData SceneBuilder::metalBall() {
+    ModelData scene =
+        createObject(SPHERE_OBJECT, "", glm::vec3(-0.75, -0.6, 0.0), 0.55, Surface::Metal, true)
+        .createObject(SPHERE_OBJECT, "", glm::vec3(0.0, -0.6, 0.0), 0.55, Surface::Metal, true)
+        .createObject(SPHERE_OBJECT, "", glm::vec3(0.75, -0.6, 0.0), 0.55, Surface::Metal, true)
+        .build();
+    return scene;
+}
+
+/// SCENE DESCRIPTION
 /// Cornell Box wit the ball wit the mirror on it
 ModelData SceneBuilder::cornellMirrorBall() {
     ModelData scene = createObject(COR_OBJECT, COR_MATERIAL)

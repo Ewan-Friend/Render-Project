@@ -45,6 +45,7 @@ class RaytraceRenderer: public Renderer {
         bool isDepthOn = false;
         bool isPhotonOn = true;
         bool photonsBuilt = false;
+        bool useMetalTint = false;
 
         /// The maximum distance the camera will render
         float renderDistance = FLT_MAX;
@@ -66,10 +67,12 @@ class RaytraceRenderer: public Renderer {
         float metalFuzz = 0.125;
         /// How many metal fuzz samples are taken to average over
         int fuzzSamples = 5;
+        /// Tint of the metal 
+        glm::vec3 metalTint = glm::vec3(1.0f);
         /// "Size" of the lens opening
         float aperture = 0.08;
         /// How many samples are taken for depth of field
-        int depthSamples = 16;
+        int depthSamples = 45;
         /// The "shift" of a ray through glass material
         float indexOfRefraction = 1.5;
         /// How many bounces a photon can go through at the maximum

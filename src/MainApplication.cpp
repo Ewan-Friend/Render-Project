@@ -41,7 +41,7 @@ ModelRenderer modelRenderer = ModelRenderer(camera);
 RaytraceRenderer raytraceRenderer = RaytraceRenderer(camera);
 WireframeRenderer wireframeRenderer = WireframeRenderer(camera);
 
-Renderer* currentRenderer = &wireframeRenderer;
+Renderer* currentRenderer = &modelRenderer;
 bool savingFrames = false;
 int frameCounter = 0;
 bool redraw = true;
@@ -66,6 +66,22 @@ void loadScene(bool complex) {
     const ModelData scene = complex 
         ? sceneBuilder.kitchenSink() 
         : sceneBuilder.animatedSphere();
+    SCENE_TRIANGLES = scene.triangles;
+    SCENE_BASE_TRIANGLES = scene.triangles;
+    SCENE_VERTEX_NORMALS = scene.vertexNormals;
+    SCENE_TEXTURE_TRIANGLES = scene.textureTriangles;
+    SCENE_SURFACES = scene.surfaces;
+    SCENE_SHADINGS = scene.shadings;
+
+    raytraceRenderer.loaded = false;
+}
+
+// this is just to load for the ident, i know this is lazy and silly because "oh why couldn't you just add an enum or something to loadScene()"
+// to be honest i'm just going to copy and paste the code because this is the last thing im doing...
+// fun project though :) DRY FOR THE WIN
+void loadMetalBalls() {
+    const ModelData scene = sceneBuilder.metalBall();
+
     SCENE_TRIANGLES = scene.triangles;
     SCENE_BASE_TRIANGLES = scene.triangles;
     SCENE_VERTEX_NORMALS = scene.vertexNormals;

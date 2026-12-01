@@ -40,6 +40,7 @@ public:
     ModelData texturedFloor();
     ModelData cornellMirror();
     ModelData mirrorBall();
+    ModelData metalBall();
     ModelData cornellMirrorBall();
     ModelData kitchenSink();
     ModelData animatedSphere();

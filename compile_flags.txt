@@ -1,4 +1,5 @@
 -xc++
+-I./src
 -I./libs/sdw
 -I./libs/glm-0.9.7.2
 -I/usr/include/SDL2

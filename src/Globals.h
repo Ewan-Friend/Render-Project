@@ -37,4 +37,5 @@ extern RaytraceRenderer raytraceRenderer;
 extern WireframeRenderer wireframeRenderer;
 
 void loadScene(bool complex=true);
+void loadMetalBalls();
 

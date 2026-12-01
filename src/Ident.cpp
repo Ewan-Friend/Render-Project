@@ -35,6 +35,13 @@ void Ident::initialise(Camera &camera, RaytraceRenderer &rt) {
     while (frame < startFrame) {
         step(camera, rt);
     }
+    if (startFrame > 0) {
+        int exactStartFrame = startFrame;
+        step(camera, rt);
+        frame = exactStartFrame;
+        active = true;
+        redraw = true;
+    }
 }
 
 constexpr float PI = 3.14159265f;
@@ -45,16 +52,29 @@ const int BALL = 180;
 const int FLIP = 310;
 const int BACK = 370;
 const int LOOK = 430;
-const int ZOOM = 475;
-const int SWEEP = 565;
-const int SHADE = 655;
-const int MIRROR = 775;
-const int METAL = 855;
-const int GLASS = 945;
-const int ENV = 1065;
-const int DOF = 1145;
-const int PHOTON = 1265;
-const int END = 1385;
+const int ZOOM = 460;
+const int SWEEP = 520;
+const int SHADE = 560;
+const int MOVE = 590;
+const int DOF = 650;
+const int PHOTON = 740;
+const int END = 790;
+const int METALS = 790;
+const int METALS_END = 970;
+const int METAL_ORBIT = METALS + 30;
+const int METAL_DOLLY_OUT = METALS_END - 30;
+const float METAL_ZOOM = 0.68f; 
+const int SOFT_LIGHTS = 64;
+const int LESS_LIGHTS = 12;
+const float metalBaseFocalLength = 2.0f;
+const float metalZoomFocalLength = 2.4f;
+const float metalDollyFocalLength = 3.4f;
+
+// Scales the camera's distance from its look target
+static void dolly(Camera &camera, float ratio) {
+    camera.position = camera.lookTarget
+        + (camera.position - camera.lookTarget) * ratio;
+}
 
 static float ease(float t) {
     return 0.5f * (1.0f - std::cos(PI * t));
@@ -114,17 +134,17 @@ void Ident::step(Camera &camera, RaytraceRenderer &rt) {
         }
         camera.orbitUp(-PI / 120.0f);
     }
-    // Ease look target to the shadow dense area
+     // Ease look target to the shadow dense area
     else if (frame < ZOOM) {
         static glm::vec3 targetStart;
         const glm::vec3 targetEnd(0.2f, -0.5f, 0.2f);
         if (frame == LOOK) targetStart = camera.lookTarget;
-        float t = ease(progress(frame, LOOK, 45));
+        float t = ease(progress(frame, LOOK, ZOOM - LOOK));
         camera.isLookingAt = true;
         camera.lookTarget = glm::mix(targetStart, targetEnd, t);
         camera.snapLook();
     }
-    // Ease zoom in, soft shadow light count ramps up
+    // Ease zoom in, fixed soft shadow light count
     else if (frame < SWEEP) {
         static glm::vec3 zoomStart;
         static glm::vec3 zoomEnd;
@@ -132,103 +152,179 @@ void Ident::step(Camera &camera, RaytraceRenderer &rt) {
             zoomStart = camera.position;
             zoomEnd = glm::mix(zoomStart, camera.lookTarget, 0.6f);
             rt.isSoftShadowOn = true;
+            rt.numLights = SOFT_LIGHTS;
         }
-        float t = progress(frame, ZOOM, 90);
+        float t = progress(frame, ZOOM, SWEEP - ZOOM);
         camera.position = glm::mix(zoomStart, zoomEnd, ease(t));
         camera.snapLook();
-        rt.numLights = 4 + (int)(32.0f * t);
     }
     // Look around the soft shadows
     else if (frame < SHADE) {
         static float prevAngle = 0.0f;
         if (frame == SWEEP) prevAngle = 0.0f;
-        float t = progress(frame, SWEEP, 90);
+        float t = progress(frame, SWEEP, SHADE - SWEEP);
         float angle = glm::radians(15.0f) * std::sin(2.0f * PI * t);
         camera.pan(angle - prevAngle);
         prevAngle = angle;
     }
-    // Flat, Gouraud, Phong
-    else if (frame < MIRROR) {
+    // Quick Flat, Gouraud, Phong comparison (static camera)
+    else if (frame < MOVE) {
+        static glm::vec3 pullbackStartPos;
+        static glm::vec3 pullbackEndPos;
+        static glm::vec3 pullbackStartTarget;
+
+        const glm::vec3 center(0.0f, 0.0f, 0.0f);
+        const glm::vec3 frame0Pos(0.0f, 0.0f, 3.5f); // Camera::reset position
+        const float betweenDefaultAndCenter = 0.4f;   // 0=default, 1=center
+
         if (frame == SHADE) {
-            camera.reset();
-            camera.isLookingAt = true;
-            camera.lookTarget = glm::vec3(0.0f);
-            camera.snapLook();
-            rt.numLights = 16;
+            pullbackStartPos = camera.position;
+            pullbackStartTarget = camera.lookTarget;
+            pullbackEndPos = glm::mix(frame0Pos, center, betweenDefaultAndCenter);
+
+            rt.numLights = LESS_LIGHTS;
             rt.shading = RaytraceRenderer::ShadingMethod::Flat;
         }
-        if (frame == SHADE + 40)
-            rt.shading = RaytraceRenderer::ShadingMethod::Gouraud;
-        if (frame == SHADE + 80)
-            rt.shading = RaytraceRenderer::ShadingMethod::Phong;
-    }
-    // Mirrors off, then on
-    else if (frame < METAL) {
-        if (frame == MIRROR) rt.isReflectionOn = false;
-        if (frame == MIRROR + 40) rt.isReflectionOn = true;
-    }
-    // Metal fuzz ramp
-    else if (frame < GLASS) {
-        if (frame == METAL) baseFuzz = rt.metalFuzz;
-        rt.metalFuzz = 0.3f * progress(frame, METAL, 90);
-    }
-    // Glass off, on, then IOR ramp
-    else if (frame < ENV) {
-        if (frame == GLASS) {
-            rt.metalFuzz = baseFuzz;
-            baseIOR = rt.indexOfRefraction;
-            rt.isGlassOn = false;
-        }
-        if (frame == GLASS + 40) rt.isGlassOn = true;
-        if (frame >= GLASS + 40) {
-            float t = progress(frame, GLASS + 40, 80);
-            rt.indexOfRefraction = 1.1f + 0.4f * t;
-        }
-    }
-    // Environment map off, then on
+
+        float t = ease(progress(frame, SHADE, MOVE - SHADE));
+        camera.isLookingAt = true;
+        camera.lookTarget = glm::mix(pullbackStartTarget, center, t);
+        camera.position = glm::mix(pullbackStartPos, pullbackEndPos, t);
+        camera.snapLook();
+
+        if (frame == SHADE + 10) rt.shading = RaytraceRenderer::ShadingMethod::Gouraud;
+        if (frame == SHADE + 20) rt.shading = RaytraceRenderer::ShadingMethod::Phong;
+}
+    // Orbit, double bob and a push in and out (all net zero)
     else if (frame < DOF) {
-        if (frame == ENV) {
-            rt.indexOfRefraction = baseIOR;
-            rt.isEnvironmentOn = false;
+        static float prevY = 0.0f;
+        static float prevUp = 0.0f;
+        static float prevDist = 1.0f;
+        if (frame == MOVE) {
+            prevY = 0.0f;
+            prevUp = 0.0f;
+            prevDist = 1.0f;
         }
-        if (frame == ENV + 40) rt.isEnvironmentOn = true;
+        float t = progress(frame, MOVE, DOF - MOVE);
+        float y = glm::radians(20.0f) * std::sin(2.0f * PI * t);
+        float up = glm::radians(6.0f) * std::sin(4.0f * PI * t);
+        float dist = 1.0f - 0.15f * std::sin(PI * t);
+        camera.orbitY(y - prevY);
+        camera.orbitUp(up - prevUp);
+        dolly(camera, dist / prevDist);
+        camera.snapLook();
+        prevY = y;
+        prevUp = up;
+        prevDist = dist;
     }
-    // Depth of field with a focus pull
+    // Depth of field: focus pulls far then back, with a dummy zoom
     else if (frame < PHOTON) {
+        static float prevY = 0.0f;
+        static float prevDist = 1.0f;
         if (frame == DOF) {
             rt.isDepthOn = true;
             rt.aperture = 0.08f;
+            prevY = 0.0f;
+            prevDist = 1.0f;
+            rt.numLights = 1;
         }
-        float t = ease(progress(frame, DOF, 120));
-        camera.focalDistance = glm::mix(2.5f, 5.5f, t);
+        float t = progress(frame, DOF, PHOTON - DOF);
+        float focus = 0.5f - 0.5f * std::cos(2.0f * PI * t);
+        camera.focalDistance = glm::mix(2.5f, 5.5f, focus);
+        float y = glm::radians(8.0f) * std::sin(2.0f * PI * t);
+        float dist = 1.0f - 0.2f * std::sin(PI * t);
+        camera.orbitY(y - prevY);
+        dolly(camera, dist / prevDist);
+        camera.snapLook();
+        prevY = y;
+        prevDist = dist;
     }
-    // Photon caustics diff
+    // Photon caustics: off, then on, with a small orbit
     else if (frame < END) {
+        static float prevY = 0.0f;
         if (frame == PHOTON) {
             rt.isDepthOn = false;
             rt.aperture = 0.0f;
             camera.focalDistance = 3.5f;
             rt.isPhotonOn = false;
+            prevY = 0.0f;
         }
-        if (frame == PHOTON + 40) {
+        if (frame == PHOTON + 15) {
             rt.isPhotonOn = true;
             rt.photonsBuilt = false;
         }
+        float t = progress(frame, PHOTON, END - PHOTON);
+        float y = glm::radians(10.0f) * std::sin(2.0f * PI * t);
+        camera.orbitY(y - prevY);
+        camera.snapLook();
+        prevY = y;
     }
-    else {
+    else if (frame < METALS_END) {
+        static glm::vec3 metalOffset;
+        static const glm::vec3 tints[3] = {
+            glm::vec3(1.0f, 0.72f, 0.24f),   // gold
+            glm::vec3(0.55f, 0.58f, 0.62f),  // rough grey
+            glm::vec3(0.75f, 0.05f, 0.05f)   // smooth red
+        };
+        static const float fuzzes[3] = {0.08f, 0.28f, 0.01f};
+
+        if (frame == METALS) {
+            loadMetalBalls();
+            camera.isLookingAt = true;
+            camera.lookTarget = glm::vec3(0.0f, -0.4f, 0.0f);
+            camera.focalDistance = 3.5f;
+            metalOffset = camera.position - camera.lookTarget;
+
+            rt.isDepthOn = false;
+            rt.aperture = 0.0f;
+            rt.isPhotonOn = false;
+            rt.isSoftShadowOn = true;
+            rt.isReflectionOn = true;
+            rt.isMetalOn = true;
+            rt.useMetalTint = true;
+            rt.shading = RaytraceRenderer::ShadingMethod::Phong;
+        }
+
+        // Gold, then rough grey, then smooth red (60 frames each)
+        int metalIndex = std::min(2, (frame - METALS) / 60);
+        rt.metalTint = tints[metalIndex];
+        rt.metalFuzz = fuzzes[metalIndex];
+
+        float dist, focal, angle = 0.0f;
+
+        // Zoom in
+        if (frame < METAL_ORBIT) {
+            float t = ease(progress(frame, METALS, METAL_ORBIT - METALS));
+            dist = glm::mix(1.0f, METAL_ZOOM, t);
+            focal = glm::mix(metalBaseFocalLength, metalZoomFocalLength, t);
+        }
+        // Full orbit while zoomed (divides by len, not len - 1,
+        // so the dolly-out's first frame isn't a repeat)
+        else if (frame < METAL_DOLLY_OUT) {
+            float t = float(frame - METAL_ORBIT)
+                    / float(METAL_DOLLY_OUT - METAL_ORBIT);
+            angle = 2.0f * PI * t;
+            dist = METAL_ZOOM;
+            focal = metalZoomFocalLength;
+        }
+        // Dolly-zoom out: cubic eases slowly, then launches sharply.
+        // The longer focal length partly offsets the pull-back.
+        else {
+            float t = progress(frame, METAL_DOLLY_OUT,
+                            METALS_END - METAL_DOLLY_OUT);
+            float sharp = t * t * t;
+            dist = glm::mix(METAL_ZOOM, 1.0f, sharp);
+            focal = glm::mix(metalZoomFocalLength,
+                            metalDollyFocalLength, sharp);
+        }
+
+        camera.position = camera.lookTarget
+            + Camera::rotY(angle) * (metalOffset * dist);
+        camera.focalLength = focal;
+        camera.snapLook();
+    }else {
         active = false;
         return;
-    }
-
-    // Gentle sway across the comparison section
-    if (frame >= SHADE && frame < END) {
-        static float prevSway = 0.0f;
-        if (frame == SHADE) prevSway = 0.0f;
-        float t = float(frame - SHADE) / float(END - SHADE);
-        float sway = glm::radians(12.0f) * std::sin(2.0f * PI * t);
-        camera.orbitY(sway - prevSway);
-        camera.snapLook();
-        prevSway = sway;
     }
 
     frame++;

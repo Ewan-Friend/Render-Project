@@ -28,6 +28,7 @@ find_package(SDL2 REQUIRED)
 
 include_directories(${SDL2_INCLUDE_DIRS} ${GLM_INCLUDE_DIRS})
 include_directories(libs/sdw)
+include_directories(src)
 
 file(GLOB sdwFiles libs/sdw/*.cpp)
 file(GLOB studentFiles src/*.cpp)
