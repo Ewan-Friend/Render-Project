@@ -65,7 +65,7 @@ const int METAL_ORBIT = METALS + 30;
 const int METAL_DOLLY_OUT = METALS_END - 30;
 const float METAL_ZOOM = 0.68f; 
 const int SOFT_LIGHTS = 64;
-const int LESS_LIGHTS = 12;
+const int LESS_LIGHTS = 25;
 const float metalBaseFocalLength = 2.0f;
 const float metalZoomFocalLength = 2.4f;
 const float metalDollyFocalLength = 3.4f;
@@ -80,7 +80,6 @@ static float ease(float t) {
     return 0.5f * (1.0f - std::cos(PI * t));
 }
 
-// 0 -> 1 across a segment of len frames
 static float progress(int frame, int start, int len) {
     return float(frame - start) / float(len - 1);
 }
@@ -167,34 +166,36 @@ void Ident::step(Camera &camera, RaytraceRenderer &rt) {
         camera.pan(angle - prevAngle);
         prevAngle = angle;
     }
-    // Quick Flat, Gouraud, Phong comparison (static camera)
+    // Compare shading methods
     else if (frame < MOVE) {
         static glm::vec3 pullbackStartPos;
         static glm::vec3 pullbackEndPos;
         static glm::vec3 pullbackStartTarget;
 
         const glm::vec3 center(0.0f, 0.0f, 0.0f);
-        const glm::vec3 frame0Pos(0.0f, 0.0f, 3.5f); // Camera::reset position
-        const float betweenDefaultAndCenter = 0.4f;   // 0=default, 1=center
+        const glm::vec3 frame0Pos(0.0f, 0.0f, 3.5f);
+        const float betweenDefaultAndCenter = 0.4f;
+        const int settleFrame = SHADE + 15;
 
         if (frame == SHADE) {
             pullbackStartPos = camera.position;
             pullbackStartTarget = camera.lookTarget;
             pullbackEndPos = glm::mix(frame0Pos, center, betweenDefaultAndCenter);
-
             rt.numLights = LESS_LIGHTS;
-            rt.shading = RaytraceRenderer::ShadingMethod::Flat;
         }
 
-        float t = ease(progress(frame, SHADE, MOVE - SHADE));
-        camera.isLookingAt = true;
-        camera.lookTarget = glm::mix(pullbackStartTarget, center, t);
-        camera.position = glm::mix(pullbackStartPos, pullbackEndPos, t);
-        camera.snapLook();
+        if (frame <= settleFrame) {
+            float t = ease(progress(frame, SHADE, settleFrame - SHADE + 1));
+            camera.isLookingAt = true;
+            camera.lookTarget = glm::mix(pullbackStartTarget, center, t);
+            camera.position = glm::mix(pullbackStartPos, pullbackEndPos, t);
+            camera.snapLook();
+        }
 
-        if (frame == SHADE + 10) rt.shading = RaytraceRenderer::ShadingMethod::Gouraud;
-        if (frame == SHADE + 20) rt.shading = RaytraceRenderer::ShadingMethod::Phong;
-}
+        if (frame == settleFrame + 1) rt.shading = RaytraceRenderer::ShadingMethod::Flat;
+        if (frame == settleFrame + 6) rt.shading = RaytraceRenderer::ShadingMethod::Gouraud;
+        if (frame == settleFrame + 11) rt.shading = RaytraceRenderer::ShadingMethod::Phong;
+    }
     // Orbit, double bob and a push in and out (all net zero)
     else if (frame < DOF) {
         static float prevY = 0.0f;
@@ -247,10 +248,13 @@ void Ident::step(Camera &camera, RaytraceRenderer &rt) {
             rt.aperture = 0.0f;
             camera.focalDistance = 3.5f;
             rt.isPhotonOn = false;
+            rt.minBrightnessThreshold = 0;
+            rt.lightStrength = 24.0f;
             prevY = 0.0f;
         }
         if (frame == PHOTON + 15) {
             rt.isPhotonOn = true;
+            rt.isIndirectOn = true;
             rt.photonsBuilt = false;
         }
         float t = progress(frame, PHOTON, END - PHOTON);
@@ -263,8 +267,8 @@ void Ident::step(Camera &camera, RaytraceRenderer &rt) {
         static glm::vec3 metalOffset;
         static const glm::vec3 tints[3] = {
             glm::vec3(1.0f, 0.72f, 0.24f),   // gold
-            glm::vec3(0.55f, 0.58f, 0.62f),  // rough grey
-            glm::vec3(0.75f, 0.05f, 0.05f)   // smooth red
+            glm::vec3(0.55f, 0.58f, 0.62f),  // grey
+            glm::vec3(0.75f, 0.05f, 0.05f)   // red
         };
         static const float fuzzes[3] = {0.08f, 0.28f, 0.01f};
 
@@ -278,11 +282,14 @@ void Ident::step(Camera &camera, RaytraceRenderer &rt) {
             rt.isDepthOn = false;
             rt.aperture = 0.0f;
             rt.isPhotonOn = false;
-            rt.isSoftShadowOn = true;
+            rt.isIndirectOn = false;
+            rt.isSoftShadowOn = false;
             rt.isReflectionOn = true;
             rt.isMetalOn = true;
             rt.useMetalTint = true;
             rt.shading = RaytraceRenderer::ShadingMethod::Phong;
+            rt.minBrightnessThreshold = 0.15;
+            rt.lightStrength = 24.0f;
         }
 
         // Gold, then rough grey, then smooth red (60 frames each)

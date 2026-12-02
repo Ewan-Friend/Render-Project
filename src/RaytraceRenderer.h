@@ -55,7 +55,7 @@ class RaytraceRenderer: public Renderer {
         /// "Strength" of the specular lighting (shininess)
         int specularExponent = 128;
         /// How dark a pixel can be
-        float minBrightnessThreshold = 0.15;
+        float minBrightnessThreshold = 0.1;
         /// How many light points there are in the source (for soft shadows)
         float numLights = 32;
         /// How spread out the light source is (for soft shadows)
@@ -67,7 +67,7 @@ class RaytraceRenderer: public Renderer {
         /// "Fuzziness" of metal
         float metalFuzz = 0.125;
         /// How many metal fuzz samples are taken to average over
-        int fuzzSamples = 5;
+        int fuzzSamples = 32;
         /// Tint of the metal 
         glm::vec3 metalTint = glm::vec3(1.0f);
         /// "Size" of the lens opening
@@ -81,15 +81,17 @@ class RaytraceRenderer: public Renderer {
         /// The "shift" of a ray through glass material
         float indexOfRefraction = 1.5;
         /// How many bounces a photon can go through at the maximum
-        int photonBounces = 5;
+        int photonBounces = 7;
         /// How many phtons are cast
-        int numPhotons = 200000;
+        int numPhotons = 100000;
         /// How far a photon has to be to be considered by a point
         float photonRadius = 0.1;
+        /// Radius for an "indirect" photon 
+        float indirectRadius = 0.4;
         /// Multiply brightness of indirect part
-        float indirect = 1;
+        float indirect = 0.6;
         /// Multiply brightness of the caustic part
-        float caustic = 0.5;
+        float caustic = 0.6;
 
         bool loaded = false;
     private:
@@ -150,9 +152,12 @@ class RaytraceRenderer: public Renderer {
             float radius,
             bool wantCaustic
         );
-        glm::vec3 getCaustic(
+        glm::vec3 getPhotonLight(
             const glm::vec3 &point,
-            const glm::vec3 &normal
+            const glm::vec3 &normal,
+            float radius,
+            bool wantCaustic,
+            float scale
         );
         glm::vec3 calculatePointColour(
             const glm::vec3 &point, 

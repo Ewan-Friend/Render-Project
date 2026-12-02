@@ -310,6 +310,7 @@ glm::vec3 RaytraceRenderer::getGlassColour(
 
 void RaytraceRenderer::tracePhoton(glm::vec3 origin, glm::vec3 dir, glm::vec3 power, uint32_t &seed){
     bool specular = false;
+    int diffuseBounces = 0;
     int ignoreIndex = -1;
     for (int b = 0; b < photonBounces; b++){
         RayTriangleIntersection intersection = 
@@ -326,6 +327,7 @@ void RaytraceRenderer::tracePhoton(glm::vec3 origin, glm::vec3 dir, glm::vec3 po
         if (surface == Surface::Metal && !isMetalOn) surface = Surface::Base;
         if (surface == Surface::Glass && !isGlassOn) surface = Surface::Base;
         glm::vec3 normal = tri.normal;
+        glm::vec3 tint = glm::vec3(tri.colour.red, tri.colour.green, tri.colour.blue) / 255.0f;
 
         glm::vec3 newOrigin = point;
         glm::vec3 newDir = dir;
@@ -363,14 +365,39 @@ void RaytraceRenderer::tracePhoton(glm::vec3 origin, glm::vec3 dir, glm::vec3 po
                 specular = true;
                 break;
             default:
-                if (specular){
+                if (specular && diffuseBounces == 0){
                     Photon newPhoton;
                     newPhoton.position = point;
                     newPhoton.direction = dir;
                     newPhoton.power = power;
+                    newPhoton.caustic = true;
                     photons.push_back(newPhoton);
+                    absorbed = true;
                 }
-                absorbed = true;
+                else if (!isIndirectOn) {
+                    absorbed = true;
+                }
+                else {
+                    if (diffuseBounces > 0){
+                        Photon newPhoton;
+                        newPhoton.position = point;
+                        newPhoton.direction = dir;
+                        newPhoton.power = power;
+                        newPhoton.caustic = false;
+                        photons.push_back(newPhoton);
+                    }
+                    // Russian Roullete here 
+                    float survive = (tint.x + tint.y + tint.z) / 3.0f;
+                    if (rand_r(&seed) / (float)RAND_MAX >= survive) {
+                        absorbed = true;
+                    } else {
+                        power = power * tint / survive;
+                        if (glm::dot(normal, dir) > 0) normal = -normal;
+                        newDir = glm::normalize(normal + randomUnitVector(seed));
+                        newOrigin = point + normal * 0.001f;
+                        diffuseBounces++;
+                    }
+                }
                 break;
         }
         
@@ -418,7 +445,9 @@ void RaytraceRenderer::buildKdTree(int lowest, int highest, int depth){
 }
 
 
-glm::vec3 RaytraceRenderer::sumPhotons(int lowest, int highest, int depth, const glm::vec3 &point, const glm::vec3 &normal){
+glm::vec3 RaytraceRenderer::sumPhotons(int lowest, int highest, int depth, 
+        const glm::vec3 &point, const glm::vec3 &normal, float radius, bool wantCaustic){
+
     glm::vec3 sum(0);
     if (lowest >= highest) return sum;
     int midpoint = (lowest + highest) / 2;
@@ -427,13 +456,14 @@ glm::vec3 RaytraceRenderer::sumPhotons(int lowest, int highest, int depth, const
 
     
     float d = glm::dot(p.position - point, p.position - point);
-    if (d < photonRadius * photonRadius
+    if (p.caustic == wantCaustic
+            && d < radius * radius
             && glm::dot(-p.direction, normal) > 0
-            && std::fabs(glm::dot(p.position - point, normal)) < 0.02f)
-            sum += p.power * (1.0f - std::sqrt(d) / photonRadius); 
+            && std::fabs(glm::dot(p.position - point, normal)) < 0.01f * radius)
+            // cone filter
+            sum += p.power * (1.0f - std::sqrt(d) / radius); 
 
     float diff = point[dimension] - p.position[dimension];
-    
     int min, max, fmin, fmax;
     if (diff < 0){
         min = lowest;
@@ -447,14 +477,14 @@ glm::vec3 RaytraceRenderer::sumPhotons(int lowest, int highest, int depth, const
         fmax = midpoint;
     }
 
-    sum += sumPhotons(min, max, depth + 1, point, normal);
-    if (std::fabs(diff) < photonRadius) sum += sumPhotons(fmin, fmax, depth + 1, point, normal);
+    sum += sumPhotons(min, max, depth + 1, point, normal, radius, wantCaustic);
+    if (std::fabs(diff) < radius) sum += sumPhotons(fmin, fmax, depth + 1, point, normal, radius, wantCaustic);
     return sum;
 }
 
-glm::vec3 RaytraceRenderer::getCaustic(const glm::vec3 &point, const glm::vec3 &normal){
-    glm::vec3 sum = sumPhotons(0, photons.size(), 0, point, normal);
-    glm::vec3 causticVal = sum * 3.0f / (float)(PI * photonRadius * photonRadius) * caustic;
+glm::vec3 RaytraceRenderer::getPhotonLight(const glm::vec3 &point, const glm::vec3 &normal, float radius, bool wantCaustic, float scale){
+    glm::vec3 sum = sumPhotons(0, photons.size(), 0, point, normal, radius, wantCaustic);
+    glm::vec3 causticVal = sum * 3.0f / (float)(PI * radius * radius) * scale;
     return causticVal;
 } 
 
@@ -479,17 +509,21 @@ glm::vec3 RaytraceRenderer::calculatePointColour(
         ? tri.colour 
         : getTextureColour(tri, point, index);
 
+    glm::vec3 albedo = glm::vec3(c.red, c.green, c.blue) / 255.0f;
+
     c.red = c.red * brightness + 255.0f * specular;
     c.green = c.green * brightness + 255.0f * specular;
     c.blue = c.blue * brightness + 255.0f * specular;
 
-    /// Caustic lighting (from that damned photon mapping)
-    glm::vec3 caustic(0);
+    glm::vec3 photonEmission(0);
     if (isPhotonOn){
-        caustic = getCaustic(point, normal) * glm::vec3(c.red, c.green, c.blue) / 255.0f;
+        photonEmission = getPhotonLight(point, normal, photonRadius, true, caustic);
+        if (isIndirectOn){
+            photonEmission += getPhotonLight(point, normal, indirectRadius, false, indirect);
+        }
     }
 
-    return glm::vec3(float(c.red), float(c.green), float(c.blue)) + caustic;
+    return glm::vec3(float(c.red), float(c.green), float(c.blue)) + photonEmission * albedo;
 }
 
 /// Applies Gouraud Shading to interpolate brighness from vertex normals

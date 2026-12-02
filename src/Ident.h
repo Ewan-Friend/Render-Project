@@ -9,7 +9,7 @@ public:
 
     bool active = false;
     int frame = 0;
-    int startFrame = 650;
+    int startFrame = 560;
 
     void initialise(Camera &camera, RaytraceRenderer &rt);
     void step(Camera &camera, RaytraceRenderer &rt);
