@@ -88,6 +88,7 @@ bool Camera::inFront(glm::vec3 vertexPosition) {
     return -rel.z > 0.1f;
 }
 
+/// Get a vertex from 3d onto 2d space for rasterised renderer
 CanvasPoint Camera::projectVertexOntoCanvasPoint(glm::vec3 vertexPosition) {
     glm::vec3 rel = glm::inverse(orientation) * (vertexPosition - position);
     float depth = -rel.z;

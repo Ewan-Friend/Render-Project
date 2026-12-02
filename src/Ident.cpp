@@ -196,7 +196,7 @@ void Ident::step(Camera &camera, RaytraceRenderer &rt) {
         if (frame == settleFrame + 6) rt.shading = RaytraceRenderer::ShadingMethod::Gouraud;
         if (frame == settleFrame + 11) rt.shading = RaytraceRenderer::ShadingMethod::Phong;
     }
-    // Orbit, double bob and a push in and out (all net zero)
+    // Camera movements
     else if (frame < DOF) {
         static float prevY = 0.0f;
         static float prevUp = 0.0f;
@@ -218,7 +218,7 @@ void Ident::step(Camera &camera, RaytraceRenderer &rt) {
         prevUp = up;
         prevDist = dist;
     }
-    // Depth of field: focus pulls far then back, with a dummy zoom
+    // Depth of field: focus pulls far then back
     else if (frame < PHOTON) {
         static float prevY = 0.0f;
         static float prevDist = 1.0f;
@@ -240,7 +240,7 @@ void Ident::step(Camera &camera, RaytraceRenderer &rt) {
         prevY = y;
         prevDist = dist;
     }
-    // Photon caustics: off, then on, with a small orbit
+    // Photon mapping display (short cause it takes too long)
     else if (frame < END) {
         static float prevY = 0.0f;
         if (frame == PHOTON) {
@@ -263,6 +263,7 @@ void Ident::step(Camera &camera, RaytraceRenderer &rt) {
         camera.snapLook();
         prevY = y;
     }
+    // Everything to do with metal balls and switching
     else if (frame < METALS_END) {
         static glm::vec3 metalOffset;
         static const glm::vec3 tints[3] = {
@@ -305,8 +306,6 @@ void Ident::step(Camera &camera, RaytraceRenderer &rt) {
             dist = glm::mix(1.0f, METAL_ZOOM, t);
             focal = glm::mix(metalBaseFocalLength, metalZoomFocalLength, t);
         }
-        // Full orbit while zoomed (divides by len, not len - 1,
-        // so the dolly-out's first frame isn't a repeat)
         else if (frame < METAL_DOLLY_OUT) {
             float t = float(frame - METAL_ORBIT)
                     / float(METAL_DOLLY_OUT - METAL_ORBIT);
@@ -314,8 +313,6 @@ void Ident::step(Camera &camera, RaytraceRenderer &rt) {
             dist = METAL_ZOOM;
             focal = metalZoomFocalLength;
         }
-        // Dolly-zoom out: cubic eases slowly, then launches sharply.
-        // The longer focal length partly offsets the pull-back.
         else {
             float t = progress(frame, METAL_DOLLY_OUT,
                             METALS_END - METAL_DOLLY_OUT);

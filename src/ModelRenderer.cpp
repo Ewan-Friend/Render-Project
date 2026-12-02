@@ -5,6 +5,7 @@
 #include <CanvasPoint.h>
 #include <Colour.h>
 
+// RASTERISED RENDERER FOR 3D MODELS(dont trust the names)
 void ModelRenderer::draw(DrawingWindow &window) {
     window.clearPixels();
     RasterisedRenderer::clearDepth();

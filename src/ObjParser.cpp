@@ -16,7 +16,7 @@
 #include <vector>
 #include <cstdlib>
 
-// TODO: MAYBE REMOVE THIS FUNCTION AND REFACTOR
+/// Takes texture point!
 TexturePoint texPoint(const std::vector<glm::vec2> &uvs, const std::string &token) {
     size_t slash = token.find('/');
     if (slash == std::string::npos || token[slash + 1] == '/') return TexturePoint(0, 0);
@@ -119,7 +119,7 @@ ModelData parseObj(const std::string &filename, const std::unordered_map<std::st
     return ModelData{triangles, vertexNormals, textureTriangles};
 }
 
-//TODO:: CHANGE BACK TO DEFAULT ARGUMENT
+/// Alternate way of defining, dont need to add material file if one doesnt exist
 ModelData parseObj(const std::string &filename) {
     return parseObj(filename, {});
 }

@@ -7,6 +7,7 @@
 #include "ModelRenderer.h"
 #include "RaytraceRenderer.h"
 
+// Object data
 extern const std::string COR_OBJECT;
 extern const std::string COR_MATERIAL;
 extern const std::string SPHERE_OBJECT;
@@ -19,6 +20,7 @@ extern const std::string HACK_MATERIAL;
 
 extern const std::string COBBLES;
 
+// Scene data
 extern std::vector<ModelTriangle> SCENE_TRIANGLES;
 extern std::vector<ModelTriangle> SCENE_BASE_TRIANGLES;
 extern std::vector<std::array<glm::vec3, 3>> SCENE_VERTEX_NORMALS;
@@ -27,15 +29,18 @@ extern std::vector<Surface> SCENE_SURFACES;
 extern std::vector<bool> SCENE_SHADINGS;
 extern int SCENE_VERSION;
 
+// Animation data
 extern int ANIM_START;
 extern int ANIM_COUNT;
 void animateScene(int frame);
 
+// Renderers
 extern Renderer* currentRenderer;
 extern ModelRenderer modelRenderer;
 extern RaytraceRenderer raytraceRenderer;
 extern WireframeRenderer wireframeRenderer;
 
+// Scene loaders for ident
 void loadScene(bool complex=true);
 void loadMetalBalls();
 

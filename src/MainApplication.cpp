@@ -202,6 +202,7 @@ void handleEvent(SDL_Event event, DrawingWindow &window) {
         // ADDITIONAL
         // toggle depth of field
         else if (event.key.keysym.sym == SDLK_f) raytraceRenderer.isDepthOn = !raytraceRenderer.isDepthOn;
+        // start ident
         else if (event.key.keysym.sym == SDLK_SPACE && event.key.repeat == 0){ 
             autoDemo = false;
             ident.initialise(camera, raytraceRenderer);
