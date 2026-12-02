@@ -46,6 +46,7 @@ bool savingFrames = false;
 int frameCounter = 0;
 bool redraw = true;
 Ident ident = Ident(redraw);
+bool autoDemo = true;
 
 // Control variables
 float cameraStepSize = 0.25;
@@ -202,6 +203,7 @@ void handleEvent(SDL_Event event, DrawingWindow &window) {
         // toggle depth of field
         else if (event.key.keysym.sym == SDLK_f) raytraceRenderer.isDepthOn = !raytraceRenderer.isDepthOn;
         else if (event.key.keysym.sym == SDLK_SPACE && event.key.repeat == 0){ 
+            autoDemo = false;
             ident.initialise(camera, raytraceRenderer);
             savingFrames = true;
             frameCounter = 0;
@@ -209,34 +211,72 @@ void handleEvent(SDL_Event event, DrawingWindow &window) {
 	}
 }
 
+// Automatic animation on load (animationg data)
+int demoFrame = 0;
+const int demoCycleLen = 900;
+float prevY = 0.0f;
+float prevUp = 0.0f;
+float prevDist = 1.0f;
 int main(int argc, char *argv[]) {
 	SDL_Event event;
     loadScene(true);
 	while (true) {
-        if (redraw){
-            std::cout << "drawing frame " << ident.frame << std::endl;
-            currentRenderer->draw(window);
-            std::cout << "done" << std::endl;
-            redraw = false;
-        }
+
 		// We MUST poll for events - otherwise the window will freeze !
 		if (window.pollForInputEvents(event)) handleEvent(event, window);
 		// In C++ we can't use "." notation for dynamic dispatch, so we have to use -> instead :o(
 //      currentRenderer->draw(window);
 
-        if (ident.active) ident.step(camera, raytraceRenderer);
+        if (autoDemo) {
+            constexpr float PI = 3.14159265f;
+            int f = demoFrame % demoCycleLen;
+            if (f == 0) {
+                prevY = 0.0f;
+                prevUp = 0.0f;
+                prevDist = 1.0f;
+            }
+            float t = float(f) / float(demoCycleLen - 1);
 
-        if (!ident.active) savingFrames = false;
+            float y    = 2.0f * PI * t;
+            float up   = glm::radians(10.0f) * std::sin(4.0f * PI * t);
+            float dist = 1.0f - 0.25f * std::sin(2.0f * PI * t);
+
+            camera.orbitY(y - prevY);
+            camera.orbitUp(up - prevUp);
+            camera.position = camera.lookTarget
+                + (camera.position - camera.lookTarget) * (dist / prevDist);
+            camera.snapLook();
+
+            prevY = y;
+            prevUp = up;
+            prevDist = dist;
+
+            demoFrame++;
+            redraw = true;
+        }
+        else if (ident.active) {
+            ident.step(camera, raytraceRenderer);
+            if (!ident.active) savingFrames = false;
+        }
+
+        if (redraw){
+            std::cout << "drawing frame " << ident.frame << std::endl;
+            currentRenderer->draw(window);
+            std::cout << "done" << std::endl;
+
+            if(savingFrames) {
+                std::string paddedCounter = std::to_string(ident.frame);
+                while(paddedCounter.length() < 6) paddedCounter = "0" + paddedCounter;
+                // Use whichever image file format works best on your platform (comment out the one you don't need)
+                window.savePPM("saved-frames", paddedCounter + ".ppm");
+                window.saveBMP("saved-frames", paddedCounter + ".bmp");
+            }
+            redraw = false;
+        }
 
 		// Need to ask the SDL window to render the frame, otherwise nothing actually gets shown on the screen !
 		window.renderFrame();
 
-		if(savingFrames) {
-			std::string paddedCounter = std::to_string(ident.frame);
-			while(paddedCounter.length() < 6) paddedCounter = "0" + paddedCounter;
-			// Use whichever image file format works best on your platform (comment out the one you don't need)
-			window.savePPM("saved-frames", paddedCounter + ".ppm");
-			window.saveBMP("saved-frames", paddedCounter + ".bmp");
-		}
+
 	}
 }

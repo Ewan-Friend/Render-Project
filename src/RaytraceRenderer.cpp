@@ -16,6 +16,7 @@
 #include <vector>
 #include "SceneTypes.h"
 #include "TextureMap.h"
+#include "glm/detail/func_common.hpp"
 #include "glm/detail/func_geometric.hpp"
 #include "glm/detail/type_vec.hpp"
 
@@ -390,8 +391,8 @@ static bool photonLess(const Photon &a, const Photon &b) {
 
 void RaytraceRenderer::buildPhotonMap(){
     photons.clear();
+    uint32_t seed = 1111;
     for (int i = 0; i < numPhotons; i++){
-        uint32_t seed = i * 696867112233 + 420421422528;
         glm::vec3 dir = randomUnitVector(seed);
         if (dir.y > 0) dir.y = -dir.y;
         float power = (255.0f * lightStrength) / numPhotons;
@@ -425,9 +426,11 @@ glm::vec3 RaytraceRenderer::sumPhotons(int lowest, int highest, int depth, const
     const Photon &p = photons[midpoint];
 
     
-    if (glm::dot(p.position - point, p.position - point) < photonRadius * photonRadius
-            && glm::dot(-p.direction, normal) > 0) 
-            sum += p.power; 
+    float d = glm::dot(p.position - point, p.position - point);
+    if (d < photonRadius * photonRadius
+            && glm::dot(-p.direction, normal) > 0
+            && std::fabs(glm::dot(p.position - point, normal)) < 0.02f)
+            sum += p.power * (1.0f - std::sqrt(d) / photonRadius); 
 
     float diff = point[dimension] - p.position[dimension];
     
@@ -451,7 +454,7 @@ glm::vec3 RaytraceRenderer::sumPhotons(int lowest, int highest, int depth, const
 
 glm::vec3 RaytraceRenderer::getCaustic(const glm::vec3 &point, const glm::vec3 &normal){
     glm::vec3 sum = sumPhotons(0, photons.size(), 0, point, normal);
-    glm::vec3 causticVal = sum / (float)(PI * photonRadius * photonRadius) * caustic;
+    glm::vec3 causticVal = sum * 3.0f / (float)(PI * photonRadius * photonRadius) * caustic;
     return causticVal;
 } 
 
@@ -472,12 +475,6 @@ glm::vec3 RaytraceRenderer::calculatePointColour(
     float pureSpecular = specularLight(point, normal, specularExponent, view);
     float specular = direct * pureSpecular;
 
-    /// Caustic lighting (from that damned photon mapping)
-    glm::vec3 caustic(0);
-    if (isPhotonOn){
-        caustic = getCaustic(point, normal);
-    }
-
     Colour c = (textureTriangles[index].empty()) 
         ? tri.colour 
         : getTextureColour(tri, point, index);
@@ -485,6 +482,12 @@ glm::vec3 RaytraceRenderer::calculatePointColour(
     c.red = c.red * brightness + 255.0f * specular;
     c.green = c.green * brightness + 255.0f * specular;
     c.blue = c.blue * brightness + 255.0f * specular;
+
+    /// Caustic lighting (from that damned photon mapping)
+    glm::vec3 caustic(0);
+    if (isPhotonOn){
+        caustic = getCaustic(point, normal) * glm::vec3(c.red, c.green, c.blue) / 255.0f;
+    }
 
     return glm::vec3(float(c.red), float(c.green), float(c.blue)) + caustic;
 }
@@ -638,12 +641,20 @@ void RaytraceRenderer::draw(DrawingWindow &window) {
         buildPhotonMap();
         photonsBuilt = true;
     }
+
+    // Build star shape for Bokeh
+    std::vector<glm::vec2> star(starPoints * 2);
+    for (int i = 0; i < star.capacity(); i++){
+        float theta = PI / 2 + (i * PI) / starPoints;
+        float r = (i % 2 == 0) ? 1.0f : innerRatio;
+        star[i] = glm::vec2(r * std::cos(theta), r * std::sin(theta));
+    }
     #pragma omp parallel for schedule(dynamic, 16)
     for (int x = 0; x < WIDTH; x++){
         for (int y = 0; y < HEIGHT; y++){
             glm::vec3 direction = glm::normalize(camera.pixelToRayDir(x, y));
             // Creates a new seed based on the pixel location (consistent randomness)
-            uint32_t seed = (y * 10101) ^ (x * 80085) ^ 1234u;
+            uint32_t seed = ((uint32_t)y * 1010173951u) ^ ((uint32_t)x * 80085777u) ^ 1234u;
             glm::vec3 c;
             // TODO: INVESTIGATE MULTIPLE BOKEH METHODS AND SWITCH BETWEEN
             if (aperture > 0 && isDepthOn){
@@ -652,17 +663,37 @@ void RaytraceRenderer::draw(DrawingWindow &window) {
                 glm::vec3 up = camera.orientation[1];
                 glm::vec3 forward = camera.orientation[2];
                 glm::vec3 total(0);
+
+                // DISC BOKEH
+                // for (int s = 0; s < depthSamples; s++){
+                    // // Get random point in a disc
+                    // float u, v;
+                    // do {
+                        // u = 2 * (float)rand_r(&seed) / RAND_MAX - 1;
+                        // v = 2 * (float)rand_r(&seed) / RAND_MAX - 1;
+                    // } while (u * u + v * v >= 1);
+                    // glm::vec3 lensOffset = right * (u * aperture) + up * (v * aperture); 
+                    // glm::vec3 origin = camera.position + lensOffset;
+                    // glm::vec3 sampleDirection = glm::normalize(focalPoint - origin);
+                    // total += rayTrace(origin, sampleDirection, seed, maxBounces);
+                // }
+
+                // STAR BOKEH
                 for (int s = 0; s < depthSamples; s++){
-                    // Get random point in a disc
-                    float u, v;
-                    do {
-                        u = 2 * (float)rand_r(&seed) / RAND_MAX - 1;
-                        v = 2 * (float)rand_r(&seed) / RAND_MAX - 1;
-                    } while (u * u + v * v >= 1);
-                    glm::vec3 lensOffset = right * (u * aperture) + up * (v * aperture); 
+                    int tri = s % (starPoints * 2);
+                    float u = (float)rand_r(&seed) / RAND_MAX;
+                    float v = (float)rand_r(&seed) / RAND_MAX;
+
+                    // point in a triangle [with dimensions (center, star[tri], star[tri + 1])]!
+                    glm::vec2 p = std::sqrt(u) * ((1 - v) * star[tri] + v * star[(tri + 1) % (starPoints * 2)]);
+
+                    glm::vec3 lensOffset = right * (p.x * aperture) + up * (p.y * aperture); 
                     glm::vec3 origin = camera.position + lensOffset;
                     glm::vec3 sampleDirection = glm::normalize(focalPoint - origin);
-                    total += rayTrace(origin, sampleDirection, seed, maxBounces);
+
+
+                    glm::vec3 sample = rayTrace(origin, sampleDirection, seed, maxBounces);
+                    total += sample;
                 }
                 c = total / (float)depthSamples;
             }

@@ -44,6 +44,7 @@ class RaytraceRenderer: public Renderer {
         bool isGlassOn = true;
         bool isDepthOn = false;
         bool isPhotonOn = true;
+        bool isIndirectOn = true;
         bool photonsBuilt = false;
         bool useMetalTint = false;
 
@@ -70,19 +71,25 @@ class RaytraceRenderer: public Renderer {
         /// Tint of the metal 
         glm::vec3 metalTint = glm::vec3(1.0f);
         /// "Size" of the lens opening
-        float aperture = 0.08;
+        float aperture = 0.05;
         /// How many samples are taken for depth of field
-        int depthSamples = 45;
+        int depthSamples = 25;
+        /// Number of points in the star bokeh
+        const int starPoints = 5;
+        /// How far in star notches go
+        const float innerRatio = 0.4f;
         /// The "shift" of a ray through glass material
         float indexOfRefraction = 1.5;
         /// How many bounces a photon can go through at the maximum
         int photonBounces = 5;
         /// How many phtons are cast
-        int numPhotons = 500000;
+        int numPhotons = 200000;
         /// How far a photon has to be to be considered by a point
-        float photonRadius = 0.2;
+        float photonRadius = 0.1;
+        /// Multiply brightness of indirect part
+        float indirect = 1;
         /// Multiply brightness of the caustic part
-        float caustic = 1;
+        float caustic = 0.5;
 
         bool loaded = false;
     private:
@@ -139,7 +146,9 @@ class RaytraceRenderer: public Renderer {
             int highest,
             int depth,
             const glm::vec3 &point,
-            const glm::vec3 &normal
+            const glm::vec3 &normal,
+            float radius,
+            bool wantCaustic
         );
         glm::vec3 getCaustic(
             const glm::vec3 &point,
